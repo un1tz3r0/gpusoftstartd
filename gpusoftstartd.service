@@ -1,0 +1,57 @@
+[Unit]
+Description=GPU Power Limit Soft-Start Daemon
+Documentation=file://%h/prj/gpusoftstartd/gpusoftstartd.py
+# Start after the NVIDIA driver is loaded and udev has settled
+After=basic.target systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+
+# ── Invocation ────────────────────────────────────────────────────────────
+# Adjust the path to wherever you installed the script.
+ExecStart=/usr/local/sbin/gpusoftstartd --config /etc/gpusoftstartd.conf
+
+# SIGHUP causes a graceful exit; systemd restarts with fresh config.
+ExecReload=/bin/kill -HUP $MAINPID
+
+# ── Privilege model (choose one) ─────────────────────────────────────────
+#
+# Option A — run as root (simplest, no sudoers rule required):
+#   (leave the User= line absent or set User=root)
+#
+# Option B — run as a dedicated non-root user with a sudoers rule:
+#   1. Create: useradd -r -s /sbin/nologin gpusoftstartd
+#   2. Add /etc/sudoers.d/gpusoftstartd:
+#        gpusoftstartd ALL=(root) NOPASSWD: /usr/bin/nvidia-smi
+#   3. Set use_sudo = true in /etc/gpusoftstartd.conf
+#   4. Uncomment the two lines below:
+# User=gpusoftstartd
+# Group=gpusoftstartd
+#
+# Option C — run as root then drop privileges (set drop_to_user in conf):
+#   Keeps the initial power-limit write as root; monitoring runs as the
+#   target user.  Still needs the sudoers rule for subsequent PL changes.
+
+# ── Restart policy ────────────────────────────────────────────────────────
+Restart=on-failure
+RestartSec=10s
+# Give the stop handler enough time to ramp down and restore idle power
+TimeoutStopSec=60s
+
+# ── Logging ───────────────────────────────────────────────────────────────
+# journald captures stderr automatically; use `journalctl -u gpusoftstartd`
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=gpusoftstartd
+
+# ── Hardening (optional, uncomment if running as non-root) ───────────────
+# ProtectSystem=strict
+# ProtectHome=true
+# PrivateTmp=true
+# NoNewPrivileges=true
+# RestrictNamespaces=true
+
+[Install]
+WantedBy=multi-user.target
